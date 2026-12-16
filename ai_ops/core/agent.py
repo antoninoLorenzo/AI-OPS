@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator, Iterator
 from ai_ops.core.context import ContextTransform, build_context
 from ai_ops.core.llm import InferenceClient, aquery, query
 from ai_ops.core.log import get_logger
+from ai_ops.core.loop_detector import LoopDetector, apply_loop_detection
 from ai_ops.core.schema import (
     AgentMode,
     ChatCompletionEvent,
@@ -37,6 +38,8 @@ def agent_loop_sync(
     agent_tools.append(StopTool().serialize())
 
     iteration_limit = max_iterations if max_iterations else DEFAULT_ITERATION_LIMIT[mode]
+
+    loop_detector = LoopDetector()
 
     it = 0
     stop_called = False
@@ -123,6 +126,11 @@ def agent_loop_sync(
             )
             try:
                 tool_result = tool(args)
+                apply_loop_detection(
+                    detector=loop_detector, 
+                    tool=tool, turn=it, 
+                    args=args, result=tool_result
+                )
                 yield ToolResultEvent(
                     session_id=session.uuid,
                     call_id=tool_call.id, 
@@ -153,6 +161,7 @@ async def agent_loop(
     iteration_limit = max_iterations if max_iterations else DEFAULT_ITERATION_LIMIT[mode]
     agent_tools = [tool.serialize() for tool in tools.values()]
     agent_tools.append(StopTool().serialize())
+    loop_detector = LoopDetector()
 
     turn, stop_called = 0, False
     while turn < iteration_limit and not stop_called:
@@ -248,6 +257,11 @@ async def agent_loop(
                 # so a blocking tool doesn't freeze the whole loop (and with it
                 # every other conversation and the stop/confirm endpoints).
                 tool_result = await asyncio.to_thread(tool, args)
+                apply_loop_detection(
+                    detector=loop_detector, 
+                    tool=tool, turn=turn, 
+                    args=args, result=tool_result
+                )
                 yield ToolResultEvent(
                     session_id=session.uuid,
                     call_id=tool_call.id, 
