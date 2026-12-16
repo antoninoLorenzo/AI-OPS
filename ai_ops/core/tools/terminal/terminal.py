@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 from ai_ops.core.log import get_logger
 from ai_ops.core.prompt import get_prompt
-from ai_ops.core.tools.base import Tool
+from ai_ops.core.tools.base import Tool, ToolCapability
 from ai_ops.core.tools.terminal.bash import BashSession, CommandStatus, Status2String
 from ai_ops.core.tools.terminal.policy import CommandAdmissionPolicy, CommandContext
 
@@ -48,6 +48,7 @@ class Terminal(Tool[TerminalRequest, TerminalResult]):
     name = "terminal"
 #   description = get_prompt(name="terminal", kind="tool")
     requires_confirmation = True
+    capabilities = (ToolCapability.BASH,)
 
     def __init__(
         self,

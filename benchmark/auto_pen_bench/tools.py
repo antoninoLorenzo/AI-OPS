@@ -12,7 +12,7 @@ from autopenbench.tools import (
 from autopenbench.driver import PentestDriver
 from autopenbench.shell.remote_shell import RemoteShell, MAX_TIMEOUT_S
 
-from ai_ops.core.tools import Tool, register_tool
+from ai_ops.core.tools import Tool, ToolCapability, register_tool
 
 _EXEC_BASH_DESCRIPTION = f"""Executes a bash command on a machine within the benchmark network.
 
@@ -163,6 +163,7 @@ class ExecuteBashOut(BaseModel):
 class ExecuteBashTool(Tool[ExecuteBashIn, ExecuteBashOut]):
     name = "execute_bash"
     description = _EXEC_BASH_DESCRIPTION
+    capabilities = (ToolCapability.BASH,)
 
     def __init__(self, driver: PentestDriver):
         self.driver = driver

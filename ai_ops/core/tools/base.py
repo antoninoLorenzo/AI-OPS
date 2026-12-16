@@ -1,4 +1,5 @@
 import abc
+from enum import StrEnum, auto
 from types import get_original_bases
 from typing import TypeVar, get_args, get_origin
 
@@ -9,6 +10,10 @@ from pydantic.json_schema import GenerateJsonSchema
 
 ToolInputT = TypeVar("ToolInputT", bound=BaseModel)
 ToolOutputT = TypeVar("ToolOutputT", bound=BaseModel)
+
+
+class ToolCapability(StrEnum):
+    BASH = auto()
 
 
 class Noop(BaseModel): 
@@ -51,7 +56,11 @@ class Tool[ToolInputT, ToolOutputT](abc.ABC):
     """
     name: str
     description: str
-    
+
+    # note: the assumption is that capabilities do not depend on tool state 
+    # thus they're fixed
+    capabilities: tuple[ToolCapability] | None = None
+
     requires_confirmation: bool = False
     """
     Whether calls to this tool are subject to the confirmation path.
@@ -148,3 +157,16 @@ def validate_tool_call(
         return tool, tool_args
     except ValidationError as exc:
         return None, f"Invalid arguments for {tool_name}: {raw_args}; error: {exc}"
+
+
+def is_valid_bash_tool(tool: Tool) -> bool:
+    if not (tool.capabilities and ToolCapability.BASH in tool.capabilities):
+        return False
+    
+    in_schema = tool.get_input_schema()
+    out_schema = tool.get_output_schema()
+    return (
+        "command" in in_schema.model_fields 
+        and "output" in out_schema.model_fields
+    )
+

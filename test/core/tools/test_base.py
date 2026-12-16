@@ -4,7 +4,7 @@ import pytest
 from pydantic import BaseModel
 from litellm import ChatCompletionMessageToolCall
 
-from ai_ops.core.tools import Tool, validate_tool_call
+from ai_ops.core.tools import Tool, validate_tool_call, is_valid_bash_tool
 
 from test.core.mocks.tool import MockTool, MockIn, MockOut, register_mock_tool
 
@@ -52,3 +52,8 @@ def test_validate_tool_call(test_case):
         tool_call=test_case["tool_call"]
     )
     assert check_expected((tool, args), test_case["expected"])
+
+
+def test_is_valid_bash_tool():
+    from ai_ops.core.tools import Terminal
+    assert is_valid_bash_tool(Terminal)
