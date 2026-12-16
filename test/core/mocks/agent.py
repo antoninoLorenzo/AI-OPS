@@ -10,6 +10,7 @@ from ai_ops.core.schema import (
     Event,
     ToolCallEvent,
     ToolResultEvent,
+    StopReason,
     StopEvent
 )
 from ai_ops.core.llm import InferenceClient
@@ -32,7 +33,7 @@ def mock_agent_loop_sync(
         for event in mock_events:
             yield event
     elif isinstance(mock_events, Exception):
-        yield StopEvent(session_id=session.uuid, issuer="agent", error=str(mock_events))
+        yield StopEvent(session_id=session.uuid, issuer="agent", reason=StopReason.QUERY_ERROR)
 
 
 async def mock_agent_loop(
@@ -49,5 +50,5 @@ async def mock_agent_loop(
         for event in mock_events:
             yield event
     elif isinstance(mock_events, Exception):
-        yield StopEvent(session_id=session.uuid, issuer="agent", error=str(mock_events))
+        yield StopEvent(session_id=session.uuid, issuer="agent", reason=StopReason.QUERY_ERROR)
 

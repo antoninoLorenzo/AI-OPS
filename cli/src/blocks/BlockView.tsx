@@ -4,6 +4,7 @@
 // block whose reference did not change is not re-rendered.
 import React from 'react';
 import { Box, Text } from 'ink';
+import { QUERY_ERROR_REASON } from '../api/events.js';
 import type { Block } from '../state/sessionReducer.js';
 import { TextBlock } from './TextBlock.js';
 import { ReasoningBlock } from './ReasoningBlock.js';
@@ -21,23 +22,16 @@ function UserBlockView({ content }: { content: string }) {
 function StopBlockView({
   issuer,
   reason,
-  error,
-  maxIteration,
 }: {
   issuer: 'agent' | 'user';
-  reason: string | null;
-  error: string | null;
-  maxIteration: boolean;
+  reason: string;
 }) {
-  if (error) {
-    return <Text color="red">■ stopped: {error}</Text>;
+  if (reason === QUERY_ERROR_REASON) {
+    return <Text color="red">■ stopped: {reason}</Text>;
   }
-  const parts: string[] = [];
-  if (issuer === 'user') parts.push('stopped by user');
-  else parts.push('done');
-  if (maxIteration) parts.push('max iterations reached');
-  if (reason) parts.push(reason);
-  return <Text dimColor>■ {parts.join(' · ')}</Text>;
+  // a user stop always carries the same generic reason, so it adds nothing here.
+  if (issuer === 'user') return <Text dimColor>■ stopped by user</Text>;
+  return <Text dimColor>■ {reason ? `done · ${reason}` : 'done'}</Text>;
 }
 
 function ErrorBlockView({ message }: { message: string }) {
@@ -62,12 +56,7 @@ export const BlockView = React.memo(function BlockView({
       return <ToolBlockView block={block} reasoningRevealed={reasoningRevealed} />;
     case 'stop':
       return (
-        <StopBlockView
-          issuer={block.issuer}
-          reason={block.reason}
-          error={block.error}
-          maxIteration={block.maxIteration}
-        />
+        <StopBlockView issuer={block.issuer} reason={block.reason} />
       );
     case 'error':
       return <ErrorBlockView message={block.message} />;

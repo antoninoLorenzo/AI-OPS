@@ -69,12 +69,15 @@ export const ToolErrorEventSchema = z.object({
   error: z.string(),
 });
 
+// Mirrors the `StopReason` value in ai_ops/core/schema.py: the completion request
+// failed and the run could not continue. Details are only in the server log.
+export const QUERY_ERROR_REASON = 'Failed completion request';
+
+// `reason` is either a backend `StopReason` value or the model's own text.
 export const StopEventSchema = z.object({
   kind: z.literal(EventKind.Stop),
   issuer: z.enum(['agent', 'user']),
-  reason: z.string().nullish(),
-  max_iteration: z.boolean().default(false),
-  error: z.string().nullish(),
+  reason: z.string(),
 });
 
 // Client -> server only; never received over the stream, so it is not part of

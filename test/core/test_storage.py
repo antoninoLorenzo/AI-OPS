@@ -141,7 +141,7 @@ def test_append_message_unknown_session_raises(store):
 
 def test_append_event_unknown_session_raises(store):
     with pytest.raises(ValueError):
-        store.append_event("does-not-exist", StopEvent(session_id="does-not-exist", issuer="agent"))
+        store.append_event("does-not-exist", StopEvent(session_id="does-not-exist", issuer="agent", reason="done"))
 
 
 # --- JSONLSessionStore specifics ---------------------------------------------
@@ -188,7 +188,7 @@ def test_jsonl_roundtrip_preserves_event_polymorphism(jsonl_base, register_mock_
         ),
         ToolCallEvent(session_id=created.uuid, call_id="1", name=MockTool.name, args=MockIn(val=1)),
         ToolResultEvent(session_id=created.uuid, call_id="1", name=MockTool.name, args=MockIn(val=1), result=MockOut(val=1)),
-        StopEvent(session_id=created.uuid, issuer="agent"),
+        StopEvent(session_id=created.uuid, issuer="agent", reason="done"),
     ]
     for event in written:
         store.append_event(created.uuid, event)

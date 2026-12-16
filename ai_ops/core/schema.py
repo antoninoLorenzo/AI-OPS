@@ -151,12 +151,17 @@ class ToolResultEvent(Event):
     result: ToolResult
 
 
+class StopReason(StrEnum):
+    USER_STOP = "Stopped"
+    MAX_TURNS = "Reached turn limit"
+    QUERY_ERROR = "Failed completion request"
+    EMPTY_TOOLS = "No tool calls issued by agent"
+
+
 class StopEvent(Event):
     kind: Literal[EventType.STOP] = EventType.STOP
     issuer: Literal['agent', 'user']
-    reason: str | None = None
-    max_iteration: bool = False
-    error: str | None = None # fatal error
+    reason: StopReason | str
     call_id: str | None = None # tool_call_id when the stop was issued via the stop tool
 
 

@@ -17,6 +17,7 @@ from ai_ops.core.schema import (
     ToolCallEvent,
     ToolConfirmationEvent,
     ToolResultEvent,
+    StopReason,
     StopEvent,
     ToolErrorFailure,
     ToolErrorEvent
@@ -28,7 +29,7 @@ from ai_ops.core.conversation import (
     get_token_count
 )
 from ai_ops.core.storage import get_session_store
-from ai_ops.core.tools import StopReason, StopTool
+from ai_ops.core.tools import StopToolIn, StopTool
 
 from test.core.utils import (
     DUMMY_SESSION_ID,
@@ -202,7 +203,7 @@ _RUNNER_RUN_TEST_CASES = [
                 name=MockTool.name,
                 error="Tool call with wrong arguments"
             ),
-            StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent")
+            StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent", reason="done")
         ],
         "persisted_messages": [
             Message(agent_id="react", message=_USER_MESSAGE, token_count=_USER_MESSAGE_TOKENS),
@@ -239,7 +240,7 @@ _RUNNER_RUN_TEST_CASES = [
                 name=MockTool.name,
                 error="Tool call with wrong arguments"
             ),
-            StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent")
+            StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent", reason="done")
         ]
     },
 
@@ -271,7 +272,7 @@ _RUNNER_RUN_TEST_CASES = [
                 name=MockTool.name,
                 error="Execution failed"
             ),
-            StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent")
+            StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent", reason="done")
         ],
         "persisted_messages": [
             Message(agent_id="react", message=_USER_MESSAGE, token_count=_USER_MESSAGE_TOKENS),
@@ -314,7 +315,7 @@ _RUNNER_RUN_TEST_CASES = [
                 name=MockTool.name,
                 error="Execution failed"
             ),
-            StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent")
+            StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent", reason="done")
         ]
     },
 
@@ -333,7 +334,7 @@ _RUNNER_RUN_TEST_CASES = [
                 response_id="resp-case4",
                 message=_CASE4_ASSISTANT,
             ),
-            StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent")
+            StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent", reason="done")
         ],
         "persisted_messages": [
             Message(agent_id="react", message=_USER_MESSAGE, token_count=_USER_MESSAGE_TOKENS),
@@ -350,13 +351,13 @@ _RUNNER_RUN_TEST_CASES = [
                 response_id="resp-case4",
                 message=_CASE4_ASSISTANT,
             ),
-            StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent")
+            StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent", reason="done")
         ]
     },
 
     # Case 5
     # The agent loop raises an exception, the runner fails gracefully by
-    # yielding a StopEvent with an error message.
+    # yielding a StopEvent with StopReason.QUERY_ERROR.
     {
         "session_id": "case_5",
         "user_message": _USER_MESSAGE["content"],
@@ -368,7 +369,7 @@ _RUNNER_RUN_TEST_CASES = [
             StopEvent(
                 session_id=DUMMY_SESSION_ID,
                 issuer="agent",
-                error="The model provider cockblocked us again..."
+                reason=StopReason.QUERY_ERROR
             )
         ]
     }
@@ -446,7 +447,7 @@ async def test_agent_runner_send_drains_after_stop_and_restarts(monkeypatch, reg
 
     async def _orch(state, **kwargs):
         state["calls"] += 1
-        yield StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent")
+        yield StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent", reason="done")
 
     monkeypatch.setattr(
         target=ai_ops.core.runner,
@@ -512,9 +513,9 @@ async def test_agent_runner_send_preserves_ordering_under_pending_tool_calls(
                 session_id=DUMMY_SESSION_ID,
                 call_id="1", name=MockTool.name, args=MockIn(val=1), result=MockOut(val=1)
             )
-            yield StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent")
+            yield StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent", reason="done")
         else:
-            yield StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent")
+            yield StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent", reason="done")
 
     monkeypatch.setattr(
         target=ai_ops.core.runner,
@@ -552,7 +553,7 @@ async def test_agent_runner_send_then_stop_drops_pending_message(monkeypatch, re
             response_id="resp-a",
             message=ChatCompletionAssistantMessage(role="assistant", content="a"),
         )
-        yield StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent")
+        yield StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent", reason="done")
 
     monkeypatch.setattr(target=ai_ops.core.runner, name="agent_loop", value=_orch)
 
@@ -601,7 +602,7 @@ async def _confirming_agent_loop(*, tools, confirm, **kwargs):
         session_id=DUMMY_SESSION_ID,
         call_id="c1", name=MockConfirmTool.name, args=MockIn(val=5), result=result
     )
-    yield StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent")
+    yield StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent", reason="done")
 
 
 async def test_agent_runner_arun_confirm_approved(monkeypatch, register_mock_confirm_tool):
@@ -698,7 +699,7 @@ async def test_agent_runner_arun_rejects_concurrent_call(monkeypatch, register_m
         target=ai_ops.core.runner,
         name="agent_loop",
         value=functools.partial(
-            mock_agent_loop, mock_events=[StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent")]
+            mock_agent_loop, mock_events=[StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent", reason="done")]
         )
     )
 
@@ -743,7 +744,7 @@ async def test_agent_runner_send_not_spammable(monkeypatch, register_mock_tool):
                             message=ChatCompletionAssistantMessage(role="assistant", content="a")),
         ChatCompletionEvent(session_id=DUMMY_SESSION_ID, response_id="resp-b",
                             message=ChatCompletionAssistantMessage(role="assistant", content="b")),
-        StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent"),
+        StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent", reason="done"),
     ]
     monkeypatch.setattr(
         target=ai_ops.core.runner,
@@ -925,7 +926,7 @@ def _stop_call_event(call_id: str) -> ChatCompletionEvent:
                     id=call_id,
                     function=ChatCompletionToolCallFunctionChunk(
                         name=StopTool.name,
-                        arguments=StopReason(reason="done").model_dump_json(),
+                        arguments=StopToolIn(reason="done").model_dump_json(),
                     ),
                 )
             ],
@@ -968,7 +969,7 @@ def test_agent_runner_resume_after_stop_persists_stop_result(monkeypatch, regist
     monkeypatch.setattr(
         target=ai_ops.core.runner,
         name="agent_loop_sync",
-        value=functools.partial(mock_agent_loop_sync, mock_events=[StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent")]),
+        value=functools.partial(mock_agent_loop_sync, mock_events=[StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent", reason="done")]),
     )
     resumed = AgentRunner(
         session_id=conv.uuid,

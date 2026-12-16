@@ -14,7 +14,7 @@ import {
   type ToolBlock,
   type TextBlock,
 } from '../src/state/sessionReducer.ts';
-import type { AnyEvent } from '../src/api/events.ts';
+import { QUERY_ERROR_REASON, type AnyEvent } from '../src/api/events.ts';
 
 // --- helpers ----------------------------------------------------------------
 
@@ -42,9 +42,7 @@ const toolResult = (call_id: string, name: string, result: Record<string, unknow
 const toolError = (call_id: string, name: string, failure: 'validation_error' | 'execution_error', error: string): AnyEvent => ({
   kind: 'tool_error', call_id, name, failure, error,
 });
-const stop = (issuer: 'agent' | 'user', extra: Partial<{ reason: string; error: string; max_iteration: boolean }> = {}): AnyEvent => ({
-  kind: 'stop', issuer, reason: extra.reason ?? null, error: extra.error ?? null, max_iteration: extra.max_iteration ?? false,
-});
+const stop = (issuer: 'agent' | 'user', reason = ''): AnyEvent => ({ kind: 'stop', issuer, reason });
 
 function tools(state: SessionState): ToolBlock[] {
   return state.blocks.filter((b): b is ToolBlock => b.type === 'tool');
@@ -82,10 +80,10 @@ test('StopEvent moves running -> stopped', () => {
   assert.equal(isRunning(s), false);
 });
 
-test('StopEvent with fatal error moves to error status', () => {
-  const s = run(initialState(), { type: 'STREAM_START' }, ev(stop('agent', { error: 'boom' })));
+test('StopEvent for a failed completion request moves to error status', () => {
+  const s = run(initialState(), { type: 'STREAM_START' }, ev(stop('agent', QUERY_ERROR_REASON)));
   assert.equal(s.status, 'error');
-  assert.equal(s.error, 'boom');
+  assert.equal(s.error, QUERY_ERROR_REASON);
 });
 
 test('STREAM_ERROR appends an error block and resets transient state', () => {
@@ -399,18 +397,19 @@ test('SUBMIT_PROMPT renders a user block without blocking further prompts', () =
 
 // --- stop block rendering ---------------------------------------------------
 
-test('a plain agent stop adds no visible block', () => {
+test('an agent stop with an empty reason adds no visible block', () => {
   const s = run(initialState(), { type: 'STREAM_START' }, ev(stop('agent')));
   assert.equal(s.blocks.filter((b) => b.type === 'stop').length, 0);
 });
 
-test('a user stop and a stop with reason/max_iteration add a stop block', () => {
+test('a user stop and an agent stop with a reason add a stop block', () => {
   const userStop = run(initialState(), { type: 'STREAM_START' }, ev(stop('user')));
   assert.equal(userStop.blocks.filter((b) => b.type === 'stop').length, 1);
 
-  const maxIter = run(initialState(), { type: 'STREAM_START' }, ev(stop('agent', { max_iteration: true })));
-  const sb = maxIter.blocks.find((b) => b.type === 'stop');
-  assert.ok(sb && sb.type === 'stop' && sb.maxIteration);
+  const turnLimit = run(initialState(), { type: 'STREAM_START' }, ev(stop('agent', 'Reached turn limit')));
+  assert.equal(turnLimit.status, 'stopped');
+  const sb = turnLimit.blocks.find((b) => b.type === 'stop');
+  assert.ok(sb && sb.type === 'stop' && sb.reason === 'Reached turn limit');
 });
 
 // --- resume (LOAD_EVENTS) ---------------------------------------------------

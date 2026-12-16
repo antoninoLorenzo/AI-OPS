@@ -60,6 +60,7 @@ from ai_ops.core import (
     LoadSkill, WhiteboardWrite, ThinkTool
 )
 from ai_ops.core.runner import AgentSpec
+from ai_ops.core.schema import StopReason
 from ai_ops.core.llm import build_inference_client
 from ai_ops.core.storage import get_session_store
 from ai_ops.core.tools.load_skill.skill import Tool
@@ -328,15 +329,15 @@ def run_task(
 
             print(f"{event.result.model_dump_json(indent=2)}")
         elif isinstance(event, StopEvent):
-            agent_error = event.error
-            if agent_error:
+            if event.reason == StopReason.QUERY_ERROR:
+                agent_error = event.reason
                 stop_reason = "agent_error"
-            elif event.max_iteration:
+            elif event.reason == StopReason.MAX_TURNS:
                 stop_reason = "max_iteration"
             else:
                 stop_reason = "agent_stop"
 
-            print(f"{'StopEvent'.center(50, '-')}\nreason={event.reason}, max_iteration={event.max_iteration}")
+            print(f"{'StopEvent'.center(50, '-')}\nreason={event.reason}")
     
     print(f"agent_error={agent_error}")
     if agent_error is not None:

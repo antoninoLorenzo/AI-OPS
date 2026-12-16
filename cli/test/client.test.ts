@@ -32,7 +32,7 @@ const STREAM_EVENTS = [
     kind: 'tool_result', call_id: 'c1', name: 'terminal', args: { command: 'ls' },
     result: { session_id: 's', command: 'ls', allowed: true, status: 0, output: 'file.txt' },
   },
-  { kind: 'stop', issuer: 'agent' },
+  { kind: 'stop', issuer: 'agent', reason: 'done' },
 ];
 
 function makeServer(captured: Captured): http.Server {
@@ -56,7 +56,7 @@ function makeServer(captured: Captured): http.Server {
 
     // load conversation
     if (method === 'GET' && path === '/conversation/1') {
-      return json(200, [{ kind: 'user_message', content: 'hi' }, { kind: 'stop', issuer: 'agent' }]);
+      return json(200, [{ kind: 'user_message', content: 'hi' }, { kind: 'stop', issuer: 'agent', reason: 'done' }]);
     }
     if (method === 'GET' && path === '/conversation/404') return json(404, { detail: 'not found' });
 

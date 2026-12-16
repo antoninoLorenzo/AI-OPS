@@ -94,13 +94,16 @@ test('parses a tool_error event', () => {
   }
 });
 
-test('parses a stop event with defaults', () => {
-  const ev = parseEventLine(JSON.stringify({ kind: 'stop', issuer: 'agent' }));
+test('parses a stop event', () => {
+  const ev = parseEventLine(JSON.stringify({ kind: 'stop', issuer: 'agent', reason: 'done' }));
   assert.equal(ev.kind, 'stop');
   if (ev.kind === 'stop') {
-    assert.equal(ev.max_iteration, false);
-    assert.equal(ev.reason ?? null, null);
+    assert.equal(ev.reason, 'done');
   }
+});
+
+test('rejects a stop event without a reason', () => {
+  assert.throws(() => parseEventLine(JSON.stringify({ kind: 'stop', issuer: 'agent' })), EventParseError);
 });
 
 test('throws EventParseError on invalid JSON', () => {

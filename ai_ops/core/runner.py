@@ -25,6 +25,7 @@ from ai_ops.core.schema import (
     ChatCompletionEvent,
     Event,
     StopEvent,
+    StopReason,
     ToolCallEvent,
     ToolConfirmationEvent,
     ToolErrorEvent,
@@ -365,7 +366,7 @@ class AgentRunner:
                 yield event
 
                 if self._user_stopped:
-                    stop_event = StopEvent(session_id=self.session_id, issuer="user")
+                    stop_event = StopEvent(session_id=self.session_id, issuer="user", reason=StopReason.USER_STOP)
                     yield stop_event
                     self._store.append_event(session_id=self.session_id, event=stop_event)
                     self._running = False

@@ -125,7 +125,7 @@ test('resume: loads the event list and prior token usage', async () => {
   const events = [
     { kind: 'user_message', content: 'earlier prompt' },
     { kind: 'chat_completion', response_id: 'r1', message: { content: 'earlier answer' } },
-    { kind: 'stop', issuer: 'agent', reason: null, error: null, max_iteration: false },
+    { kind: 'stop', issuer: 'agent', reason: 'done' },
   ];
   await withServer({ resumeEvents: events }, async (baseUrl, captured) => {
     const result = await runStartup(config({ baseUrl, resume: 42 }));

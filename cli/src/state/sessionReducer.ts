@@ -8,7 +8,7 @@
 // touches only the affected block, so `React.memo` on block components stays
 // effective. Ids are generated from an in-state counter so reductions are
 // deterministic and testable (no Date.now/random).
-import type { AnyEvent } from '../api/events.js';
+import { QUERY_ERROR_REASON, type AnyEvent } from '../api/events.js';
 
 export type Mode = 'supervised' | 'unsupervised';
 
@@ -68,9 +68,7 @@ export interface StopBlock {
   type: 'stop';
   id: string;
   issuer: 'agent' | 'user';
-  reason: string | null;
-  error: string | null;
-  maxIteration: boolean;
+  reason: string;
 }
 
 // Client-side stream/transport failure (not a StopEvent from the agent).
@@ -118,7 +116,7 @@ export interface SessionState {
   openReasoningId: string | null;
   // Monotonic id source for generated block ids.
   seq: number;
-  // Last fatal error message, mirrored from an error block / stop.error.
+  // Last fatal error message, mirrored from an error block or a failed-request stop.
   error: string | null;
 }
 
@@ -374,8 +372,8 @@ function applyEvent(state: SessionState, event: AnyEvent, opts: ApplyOptions): S
     case 'stop': {
       const closedText = finalizeText(state);
       let blocks = closedText.blocks;
-      const informative =
-        event.issuer === 'user' || !!event.reason || !!event.error || event.max_iteration;
+      const failed = event.reason === QUERY_ERROR_REASON;
+      const informative = event.issuer === 'user' || !!event.reason;
       let seq = state.seq;
       if (informative) {
         const [id, nseq] = nextId(state);
@@ -384,13 +382,11 @@ function applyEvent(state: SessionState, event: AnyEvent, opts: ApplyOptions): S
           type: 'stop',
           id,
           issuer: event.issuer,
-          reason: event.reason ?? null,
-          error: event.error ?? null,
-          maxIteration: event.max_iteration,
+          reason: event.reason,
         };
         blocks = [...blocks, block];
       }
-      const status: SessionStatus = historical ? state.status : event.error ? 'error' : 'stopped';
+      const status: SessionStatus = historical ? state.status : failed ? 'error' : 'stopped';
       return {
         ...state,
         ...closedText,
@@ -402,7 +398,7 @@ function applyEvent(state: SessionState, event: AnyEvent, opts: ApplyOptions): S
         inputMode: historical ? state.inputMode : 'input',
         confirmationQueue: historical ? state.confirmationQueue : [],
         enqueuedMessage: historical ? state.enqueuedMessage : false,
-        error: event.error ?? state.error,
+        error: failed ? event.reason : state.error,
       };
     }
 

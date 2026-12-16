@@ -95,7 +95,7 @@ test('submitting a prompt starts the agent and renders the streamed transcript',
     { kind: 'tool_call', call_id: 'c1', name: 'terminal', args: { command: 'nmap host' }, requires_confirmation: false },
     { kind: 'tool_result', call_id: 'c1', name: 'terminal', args: { command: 'nmap host' }, result: { session_id: 's', command: 'nmap host', allowed: true, status: 0, output: '80/tcp open' } },
     { kind: 'chat_completion', response_id: 'r1', message: { content: 'Found a web port.' } },
-    { kind: 'stop', issuer: 'agent', reason: null, error: null, max_iteration: false },
+    { kind: 'stop', issuer: 'agent', reason: 'done' },
   ];
   const { client, calls } = makeFake(scenario);
   const { stdin, lastFrame } = render(<App client={client} model={MODEL} shortId={1} mode="supervised" />);
@@ -119,7 +119,7 @@ test('a confirmation-required tool call shows the form and confirms on y', async
     { kind: 'tool_call', call_id: 'c9', name: 'terminal', args: { command: 'rm -rf /etc' }, requires_confirmation: true },
     GATE,
     { kind: 'tool_result', call_id: 'c9', name: 'terminal', args: { command: 'rm -rf /etc' }, result: { session_id: 's', command: 'rm -rf /etc', allowed: true, status: 0, output: 'done' } },
-    { kind: 'stop', issuer: 'agent', reason: null, error: null, max_iteration: false },
+    { kind: 'stop', issuer: 'agent', reason: 'done' },
   ];
   const { client, calls } = makeFake(scenario);
   const { stdin, lastFrame } = render(<App client={client} model={MODEL} shortId={1} mode="supervised" />);
@@ -139,7 +139,7 @@ test('a slash command is routed to the registry (/stop)', async () => {
   const scenario: Step[] = [
     { kind: 'chat_completion', response_id: 'r1', message: { content: 'working…' } },
     GATE,
-    { kind: 'stop', issuer: 'user', reason: null, error: null, max_iteration: false },
+    { kind: 'stop', issuer: 'user', reason: 'Stopped' },
   ];
   const { client, calls } = makeFake(scenario);
   const { stdin, lastFrame } = render(<App client={client} model={MODEL} shortId={5} mode="supervised" />);
@@ -158,7 +158,7 @@ test('Ctrl+R toggles reasoning visibility', async () => {
   const initialEvents: AnyEvent[] = [
     { kind: 'user_message', content: 'hi' },
     { kind: 'chat_completion', response_id: 'r1', message: { reasoning_content: 'the secret plan' } },
-    { kind: 'stop', issuer: 'agent', reason: null, error: null, max_iteration: false },
+    { kind: 'stop', issuer: 'agent', reason: 'done' },
   ];
   const { stdin, lastFrame } = render(
     <App client={client} model={MODEL} shortId={1} mode="supervised" initialEvents={initialEvents} initialTotalTokens={100} />,
@@ -176,7 +176,7 @@ test('resuming renders the historical transcript and prior token usage', async (
   const initialEvents: AnyEvent[] = [
     { kind: 'user_message', content: 'earlier prompt' },
     { kind: 'chat_completion', response_id: 'r1', message: { content: 'earlier answer' } },
-    { kind: 'stop', issuer: 'agent', reason: null, error: null, max_iteration: false },
+    { kind: 'stop', issuer: 'agent', reason: 'done' },
   ];
   const { lastFrame } = render(
     <App client={client} model={MODEL} shortId={42} mode="supervised" initialEvents={initialEvents} initialTotalTokens={777} />,
@@ -193,7 +193,7 @@ test('a prompt submitted while running is sent, not started again', async () => 
     { kind: 'tool_call', call_id: 'c1', name: 'terminal', args: { command: 'sleep' }, requires_confirmation: false },
     GATE,
     { kind: 'tool_result', call_id: 'c1', name: 'terminal', args: { command: 'sleep' }, result: { session_id: 's', command: 'sleep', allowed: true, status: 0 } },
-    { kind: 'stop', issuer: 'agent', reason: null, error: null, max_iteration: false },
+    { kind: 'stop', issuer: 'agent', reason: 'done' },
   ];
   const { client, calls } = makeFake(scenario);
   const { stdin, lastFrame } = render(<App client={client} model={MODEL} shortId={1} mode="supervised" />);

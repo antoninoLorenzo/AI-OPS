@@ -3,15 +3,15 @@ from pydantic import BaseModel
 from ai_ops.core.tools.base import Noop, Tool
 
 
-class StopReason(BaseModel):
+class StopToolIn(BaseModel):
     reason: str
     
 
-class StopTool(Tool[StopReason, Noop]):    
+class StopTool(Tool[StopToolIn, Noop]):    
     name = "stop"
     description = "Call this tool when you reached the user objective."
 
-    def __call__(self, _: StopReason) -> Noop:
+    def __call__(self, _: StopToolIn) -> Noop:
         return Noop()
 
     @staticmethod

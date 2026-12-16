@@ -20,7 +20,7 @@ from ai_ops.core.tools.load_skill.skill import (
     LoadSkillResult,
     get_skill_registry,
 )
-from ai_ops.core.tools.stop import StopReason, StopTool
+from ai_ops.core.tools.stop import StopTool, StopToolIn
 from ai_ops.core.tools.terminal import (
     CommandAdmissionPolicy,
     Terminal,
