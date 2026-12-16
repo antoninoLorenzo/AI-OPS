@@ -17,7 +17,6 @@ from ai_ops.core.log import get_logger
 from ai_ops.core.prompt import get_prompt
 from ai_ops.core.tools.base import Tool
 
-BUNDLED_SKILLS = Path(__file__).parent / 'bundled'
 USER_SKILLS = AI_OPS_BASE_DIR / "user_skills"
 FRONTMATTER_REGEX = r"(?s)^---\s*\n(?P<frontmatter>.*?)\n---\s*(?P<instructions>.*)"
 
@@ -93,20 +92,11 @@ def fetch_skill(skill_path: Path) -> Skill | None:
 class SkillRegistry:
     def __init__(self):
         self._skill_registry: dict[str, Skill] = {}
-        for skill_path in BUNDLED_SKILLS.iterdir():
-            skill = fetch_skill(skill_path)
-            if skill:
-                self._skill_registry[skill.name] = skill
         
-        # extend bundled skills with other skills, conflicting name resolution
-        # gets resolved as overloading (user skills overwrite bundled).
         for skill_path in USER_SKILLS.iterdir():
             skill = fetch_skill(skill_path)
             if skill is None:
                 continue
-            
-            if skill.name in self._skill_registry:
-                _logger.warning("Overriding bundled skill %s", skill.name)
             
             self._skill_registry[skill.name] = skill
 
@@ -117,7 +107,7 @@ class SkillRegistry:
         ])
 
     def get_available(self) -> list[str]:
-        return self._skill_registry.keys()
+        return list(self._skill_registry.keys())
     
     def get_skill(self, name: str) -> Skill | None:
         return self._skill_registry.get(name, None)
