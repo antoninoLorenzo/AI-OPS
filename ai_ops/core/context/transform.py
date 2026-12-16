@@ -29,11 +29,6 @@ class ContextTransformSettings(BaseModel):
     """Initialization parameters for a concrete transform."""
 
 
-DEFAULT_CONTEXT_TRANSFORMS = [
-    ContextTransformSettings(kind=ContextTransformType.TERMINAL)
-]
-
-
 class ContextTransform(abc.ABC):
     required_state: tuple[str, ...] = ()
     """
