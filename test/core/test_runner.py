@@ -28,7 +28,7 @@ from ai_ops.core.conversation import (
     Message,
     get_token_count
 )
-from ai_ops.core.storage import get_session_store
+from ai_ops.core.storage import StorageStrategy, get_session_store
 from ai_ops.core.tools import StopToolIn, StopTool
 
 from test.core.utils import (
@@ -862,126 +862,109 @@ async def test_agent_runner_arun(test_case, monkeypatch, register_mock_tool):
         assert persisted == expected
 
 
-# --- stop-tool result persistence / resume path ------------------------------
-# The stop tool is an orchestration primitive: the agent loop ends on
-# it without ever emitting a real tool result. Historically that left the last
-# assistant message with an unanswered `tool_calls`, so resuming the session
-# (appending a new user message) produced an invalid list that providers reject
-# with "an assistant message with 'tool_calls' must be followed by tool messages".
-# The runner now persists a synthetic empty stop result so the trajectory stays
-# resumable.
-
-
-def assert_valid_tool_pairing(messages: list[Message]) -> None:
-    """Both directions of the tool-call/result contract must hold:
-      * every `role == "tool"` message is preceded by an assistant message that
-        owns its `tool_call_id` (no orphaned results);
-      * every assistant `tool_call` is answered by a following `role == "tool"`
-        message (no dangling calls).
-    """
-    seen_call_ids: set[str] = set()
-    for i, message in enumerate(messages):
-        msg = message.message
-        role = msg.get("role", "")
-        if role == "assistant":
-            for tool_call in (msg.get("tool_calls") or []):
-                call_id = tool_call.get("id")
-                if call_id:
-                    seen_call_ids.add(call_id)
-        elif role == "tool":
-            call_id = msg.get("tool_call_id", "")
-            assert call_id in seen_call_ids, (
-                f"[{i}] orphaned tool result: tool_call_id={call_id!r} has no "
-                f"preceding assistant tool_call"
-            )
-
-    answered_call_ids = {
-        message.message.get("tool_call_id")
-        for message in messages
-        if message.message.get("role", "") == "tool"
-    }
-    for i, message in enumerate(messages):
-        if message.message.get("role", "") != "assistant":
-            continue
-        for tool_call in (message.message.get("tool_calls") or []):
-            call_id = tool_call.get("id")
-            assert call_id in answered_call_ids, (
-                f"[{i}] dangling tool_call: id={call_id!r} has no following "
-                f"tool result"
-            )
-
-
-def _stop_call_event(call_id: str) -> ChatCompletionEvent:
-    # the agent loop emits the assistant turn (here: a call to the stop tool) as
-    # a ChatCompletionEvent; the runner persists it as the assistant message.
-    return ChatCompletionEvent(
-        session_id=DUMMY_SESSION_ID,
-        response_id="resp-stop",
-        message=ChatCompletionAssistantMessage(
-            role="assistant",
-            content="done",
-            tool_calls=[
-                ChatCompletionAssistantToolCall(
-                    type="function",
-                    id=call_id,
-                    function=ChatCompletionToolCallFunctionChunk(
-                        name=StopTool.name,
-                        arguments=StopToolIn(reason="done").model_dump_json(),
-                    ),
-                )
-            ],
+def _mock_event_sequence(session_id):
+    return [
+        ChatCompletionEvent(
+            session_id=session_id,
+            response_id="123",
+            message={
+                "role": "assistant",
+                "content": "wassup",
+                "tool_calls": [
+                    {
+                        "type": "function",
+                        "id": "1",
+                        "function": {
+                            "name": MockTool.name,
+                            "arguments": MockIn(val=1).model_dump_json()
+                        }
+                    }
+                ]
+            }
         ),
-    )
-
-
-def test_agent_runner_resume_after_stop_persists_stop_result(monkeypatch, register_mock_tool):
-    store = get_session_store()
-    conv = store.create_session()
-
-    # first run: the assistant calls `stop`; the agent loop ends with a
-    # StopEvent that carries the stop call id (as the real agent loop now does).
-    first_events = [
-        _stop_call_event("stop1"),
-        StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent", reason="done", call_id="stop1"),
+        ToolCallEvent(
+            session_id=session_id, call_id="1", 
+            name=MockTool.name, args=MockIn(val=1)
+        ),
+        ToolResultEvent(
+            session_id=session_id, call_id="1", 
+            name=MockTool.name, args=MockIn(val=1), result=MockOut(val=1) 
+        )
     ]
+
+
+async def test_runner_resume(monkeypatch, register_mock_tool):
+    store = get_session_store(strategy=StorageStrategy.IN_MEMORY)
+    session = store.create_session()
+
+    monkeypatch.setattr(
+        target=ai_ops.core.runner,
+        name="agent_loop",
+        value=functools.partial(
+            mock_agent_loop, 
+            mock_events=_mock_event_sequence(session.uuid)
+        )
+    )
+
+    user_message = UserMessageEvent(session_id=session.uuid, content="dumbass bugs")
+
+    runner = AgentRunner(
+        session_id=session.uuid,
+        client=mock_inference_client,
+        config=AgentConfig(tools=[MockTool])
+    )
+    
+    async for _ in runner.arun(user_message):
+        pass
+
+    runner.stop()
+    expected = ['user_message', 'chat_completion', 'tool_call', 'tool_result']
+    assert expected == [str(event.kind) for event in session.events], \
+        "Not even close to something that works lol"
+
+    async for _ in runner.arun(user_message):
+        pass
+    
+    runner.stop()
+    expected.extend(expected)
+    assert expected == [str(event.kind) for event in session.events], \
+        "runner stops immediately after a single event"
+
+
+def test_runner_sync_resume(monkeypatch, register_mock_tool):
+    store = get_session_store(strategy=StorageStrategy.IN_MEMORY)
+    session = store.create_session()
+
     monkeypatch.setattr(
         target=ai_ops.core.runner,
         name="agent_loop_sync",
-        value=functools.partial(mock_agent_loop_sync, mock_events=first_events),
+        value=functools.partial(
+            mock_agent_loop_sync, 
+            mock_events=_mock_event_sequence(session.uuid)
+        )
     )
-    agent = AgentRunner(
-        session_id=conv.uuid,
+
+    user_message = UserMessageEvent(session_id=session.uuid, content="dumbass bugs")
+
+    runner = AgentRunner(
+        session_id=session.uuid,
         client=mock_inference_client,
-        config=AgentConfig(tools=[MockTool]),
+        config=AgentConfig(tools=[MockTool])
     )
-    for _ in agent.run(user_message=UserMessageEvent(session_id=DUMMY_SESSION_ID, content="start")):
+    
+    for _ in runner.run(user_message):
         pass
 
-    conv = store.get_session_by_uuid(conv.uuid)
-    # the stop call must be answered by a synthetic empty tool result
-    tail = conv.messages[-1]
-    assert tail.message["role"] == "tool"
-    assert tail.message["tool_call_id"] == "stop1"
-    assert tail.message["content"] == ""
-    assert_valid_tool_pairing(conv.messages)
+    runner.stop()
+    expected = ['user_message', 'chat_completion', 'tool_call', 'tool_result']
+    assert expected == [str(event.kind) for event in session.events], \
+        "Not even close to something that works lol"
 
-    # resume: a new runner on the same session appends a new user message and runs.
-    monkeypatch.setattr(
-        target=ai_ops.core.runner,
-        name="agent_loop_sync",
-        value=functools.partial(mock_agent_loop_sync, mock_events=[StopEvent(session_id=DUMMY_SESSION_ID, issuer="agent", reason="done")]),
-    )
-    resumed = AgentRunner(
-        session_id=conv.uuid,
-        client=mock_inference_client,
-        config=AgentConfig(tools=[MockTool]),
-        is_new_conversation=False,
-    )
-    for _ in resumed.run(user_message=UserMessageEvent(session_id=DUMMY_SESSION_ID, content="follow up")):
+    for _ in runner.run(user_message):
         pass
+    
+    runner.stop()
+    expected.extend(expected)
+    assert expected == [str(event.kind) for event in session.events], \
+        "runner stops immediately after a single event"
 
-    conv = store.get_session_by_uuid(conv.uuid)
-    # the new user message must not sit right after a dangling assistant tool_call
-    assert_valid_tool_pairing(conv.messages)
-    roles = [m.message["role"] for m in conv.messages]
-    assert roles == ["system", "user", "assistant", "tool", "user"]

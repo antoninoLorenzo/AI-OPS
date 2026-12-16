@@ -173,7 +173,8 @@ class AgentRunner:
                 "turn_limit_info": f"You have a limit of {DEFAULT_ITERATION_LIMIT[AgentMode.UNSUPERVISED]} turns."
             }
             system_prompt = get_prompt(name=config.agent_id, parameters=prompt_parameters)
-            system_prompt += f"\n{config.prompt_extension}"
+            if config.prompt_extension is not None:
+                system_prompt += f"\n{config.prompt_extension}"
             _logger.debug(
                 "Done building system_prompt agent_id=%s model=%s",
                 config.agent_id, client.model_id
@@ -258,6 +259,9 @@ class AgentRunner:
         """
         :raises `ValueError`: Invalid conversation format. Expected [system, user, ...] message list.
         """
+        if self._user_stopped:
+            self._user_stopped = False
+
         self._append_user_message(user_message.content)
 
         session = self._store.get_session_by_uuid(session_id=self.session_id)
@@ -282,7 +286,6 @@ class AgentRunner:
             mode=mode,
             max_iterations=max_iterations,
         )
-        
         for event in event_stream:
             total_event_count += 1
             self._store.append_event(session_id=self.session_id, event=event)
@@ -290,6 +293,10 @@ class AgentRunner:
             
             yield event
             if self._user_stopped:
+                stop_event = StopEvent(session_id=self.session_id, issuer="user", reason=StopReason.USER_STOP)
+                yield stop_event
+                self._store.append_event(session_id=self.session_id, event=stop_event)
+                self._running = False
                 break
         
         _logger.info(
@@ -310,6 +317,8 @@ class AgentRunner:
         """
         if self._running:
             raise RuntimeError("Already running")
+        if self._user_stopped:
+            self._user_stopped = False
 
         self._append_user_message(user_message.content)
         session = self._store.get_session_by_uuid(session_id=self.session_id)

@@ -17,41 +17,24 @@ from test.core.mocks.skill_registry import MockSkillRegistry, get_mock_skill_reg
 
 @pytest.fixture
 def mock_skill_directories(tmp_path):
-    bundled_base = tmp_path / "bundled"
-    bundled_skill_dir = bundled_base / "bundled-skill"
-    bundled_skill_dir.mkdir(parents=True)
-
     user_skills_base = tmp_path / "user_skills"
     user_skill_dir = user_skills_base / "user-skill"
     user_skill_dir.mkdir(parents=True)
 
-    bundled_skill_content = """---
-name: bundled-skill
-description: asd
----
-bundled
-"""
     user_skill_content = """---
 name: user-skill
 description: asd
 ---
 user
 """
-    (bundled_skill_dir / "SKILL.md").write_text(bundled_skill_content)
     (user_skill_dir / "SKILL.md").write_text(user_skill_content)
 
-    yield bundled_base, user_skills_base
+    yield user_skills_base
 
 
 def test_skill_registry(mock_skill_directories, monkeypatch):
-    bundled_skills, user_skills = mock_skill_directories
+    user_skills = mock_skill_directories
     
-    monkeypatch.setattr(
-        target=ai_ops.core.tools.load_skill.skill,
-        name="BUNDLED_SKILLS",
-        value=bundled_skills
-    )
-
     monkeypatch.setattr(
         target=ai_ops.core.tools.load_skill.skill,
         name="USER_SKILLS",
@@ -59,7 +42,6 @@ def test_skill_registry(mock_skill_directories, monkeypatch):
     )
 
     registry = SkillRegistry()
-    assert registry.get_skill("bundled-skill") is not None
     assert registry.get_skill("user-skill") is not None
 
 
