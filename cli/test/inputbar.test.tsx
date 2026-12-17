@@ -77,7 +77,7 @@ test('cursor does not move past the buffer bounds', () => {
 
 test('completionsFor offers commands only while typing the command name', () => {
   assert.deepEqual(completionsFor('/ex', registry).map((d) => d.spec.name), ['exit']);
-  assert.deepEqual(completionsFor('/', registry).map((d) => d.spec.name), ['exit', 'stop']);
+  assert.deepEqual(completionsFor('/', registry).map((d) => d.spec.name), ['exit', 'skills', 'stop', 'tools']);
   assert.deepEqual(completionsFor('/exit ', registry), []); // past the name
   assert.deepEqual(completionsFor('scan', registry), []); // not a command
 });
@@ -90,11 +90,19 @@ test('Tab completes the highlighted command', () => {
 });
 
 test('Up/Down navigate completions within bounds', () => {
-  let s = type(emptyInput(), '/'); // both commands offered
+  let s = type(emptyInput(), '/'); // exit, skills, stop, tools
   assert.equal(s.selectedIndex, 0);
   s = press(s, '', { downArrow: true }).state;
   assert.equal(s.selectedIndex, 1);
+  s = press(s, '', { downArrow: true }).state;
+  assert.equal(s.selectedIndex, 2);
+  s = press(s, '', { downArrow: true }).state;
+  assert.equal(s.selectedIndex, 3);
   s = press(s, '', { downArrow: true }).state; // clamp at last
+  assert.equal(s.selectedIndex, 3);
+  s = press(s, '', { upArrow: true }).state;
+  assert.equal(s.selectedIndex, 2);
+  s = press(s, '', { upArrow: true }).state;
   assert.equal(s.selectedIndex, 1);
   s = press(s, '', { upArrow: true }).state;
   assert.equal(s.selectedIndex, 0);
@@ -103,7 +111,8 @@ test('Up/Down navigate completions within bounds', () => {
 });
 
 test('Enter runs the highlighted command when completing', () => {
-  let s = type(emptyInput(), '/'); // offers exit, stop
+  let s = type(emptyInput(), '/'); // offers exit, skills, stop, tools
+  s = press(s, '', { downArrow: true }).state;
   s = press(s, '', { downArrow: true }).state; // highlight stop
   const r = press(s, '', { return: true });
   assert.equal(r.submit, '/stop');

@@ -100,6 +100,42 @@ test('STREAM_ERROR appends an error block and resets transient state', () => {
   assert.equal(last.type === 'error' && last.message, 'connection lost');
 });
 
+// --- command output ---------------------------------------------------------
+
+test('LIST_TOOLS appends a settled tool list block', () => {
+  const list = [{ name: 'terminal', requires_confirmation: true, capabilities: [] }];
+  const s = run(initialState(), { type: 'LIST_TOOLS', tools: list });
+  assert.deepEqual(s.blocks, [{ type: 'tool_list', id: 'blk-1', tools: list }]);
+  assert.equal(s.status, 'idle');
+  assert.equal(settledCount(s), 1);
+});
+
+test('LIST_SKILLS appends a settled skill list block after existing ones', () => {
+  const s = run(initialState(),
+    { type: 'SUBMIT_PROMPT', content: 'hi' },
+    { type: 'LIST_SKILLS', skills: ['web-enumeration'] },
+  );
+  assert.deepEqual(s.blocks, [
+    { type: 'user', id: 'blk-1', content: 'hi' },
+    { type: 'skill_list', id: 'blk-2', skills: ['web-enumeration'] },
+  ]);
+  assert.equal(s.status, 'idle');
+  assert.equal(settledCount(s), 2);
+});
+
+test('COMMAND_ERROR appends an error block without disturbing the run', () => {
+  const before = run(initialState(),
+    { type: 'STREAM_START' },
+    { type: 'ENQUEUE_MESSAGE', content: 'next' },
+    ev(toolCall('c1', 'terminal', { command: 'ls' }, true)),
+  );
+  const after = run(before, { type: 'COMMAND_ERROR', message: '/tools: network' });
+  const last = after.blocks[after.blocks.length - 1];
+  assert.equal(last.type === 'error' && last.message, '/tools: network');
+  // Everything but the transcript (and its id counter) is untouched.
+  assert.deepEqual({ ...after, blocks: before.blocks, seq: before.seq }, before);
+});
+
 // --- chat_completion rendering ----------------------------------------------
 
 test('a chat_completion with content renders one finalized text block', () => {

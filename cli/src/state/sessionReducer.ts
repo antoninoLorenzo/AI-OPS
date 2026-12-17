@@ -9,6 +9,7 @@
 // effective. Ids are generated from an in-state counter so reductions are
 // deterministic and testable (no Date.now/random).
 import { QUERY_ERROR_REASON, type AnyEvent } from '../api/events.js';
+import type { ToolInfo, SkillList } from '../api/client.js';
 
 export type Mode = 'supervised' | 'unsupervised';
 
@@ -71,11 +72,24 @@ export interface StopBlock {
   reason: string;
 }
 
-// Client-side stream/transport failure (not a StopEvent from the agent).
+// Client-side failure: stream/transport or a slash command (not a StopEvent
+// from the agent).
 export interface ErrorBlock {
   type: 'error';
   id: string;
   message: string;
+}
+
+export interface ToolListBlock {
+  type: 'tool_list';
+  id: string;
+  tools: ToolInfo[];
+}
+
+export interface SkillListBlock {
+  type: 'skill_list';
+  id: string;
+  skills: SkillList;
 }
 
 export type Block =
@@ -84,7 +98,9 @@ export type Block =
   | ReasoningBlock
   | ToolBlock
   | StopBlock
-  | ErrorBlock;
+  | ErrorBlock
+  | ToolListBlock
+  | SkillListBlock;
 
 // --- State ------------------------------------------------------------------
 
@@ -153,7 +169,10 @@ export type Action =
   | { type: 'SUBMIT_PROMPT'; content: string }
   | { type: 'ENQUEUE_MESSAGE'; content: string }
   | { type: 'CONFIRMATION_SENT'; callId: string; approved: boolean }
-  | { type: 'SET_INPUT_MODE'; mode: InputMode };
+  | { type: 'SET_INPUT_MODE'; mode: InputMode }
+  | { type: 'LIST_TOOLS'; tools: ToolInfo[] }
+  | { type: 'LIST_SKILLS'; skills: SkillList} 
+  | { type: 'COMMAND_ERROR'; message: string };
 
 // --- Block helpers (immutable) ----------------------------------------------
 
@@ -520,6 +539,26 @@ export function sessionReducer(state: SessionState, action: Action): SessionStat
       // A pending confirmation owns focus; typing cannot steal it.
       if (state.inputMode === 'confirmation') return state;
       return { ...state, inputMode: action.mode };
+
+    case 'LIST_TOOLS': {
+      const [id, seq] = nextId(state);
+      const block: ToolListBlock = { type: 'tool_list', id, tools: action.tools };
+      return { ...state, blocks: [...state.blocks, block], seq };
+    }
+
+    case 'LIST_SKILLS': {
+      const [id, seq] = nextId(state);
+      const block: SkillListBlock = { type: 'skill_list', id, skills: action.skills };
+      return { ...state, blocks: [...state.blocks, block], seq };
+    }
+
+    case 'COMMAND_ERROR': {
+      // Unlike STREAM_ERROR, a failed command says nothing about the run: leave
+      // status, the confirmation queue and the enqueued message alone.
+      const [id, seq] = nextId(state);
+      const block: ErrorBlock = { type: 'error', id, message: action.message };
+      return { ...state, blocks: [...state.blocks, block], seq };
+    }
 
     default: {
       const _never: never = action;

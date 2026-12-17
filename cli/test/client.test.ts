@@ -26,6 +26,15 @@ const MODEL = {
   max_context_length: 8192,
 };
 
+const TOOLS = {
+  tools: [
+    { name: 'terminal', requires_confirmation: true, capabilities: ['shell'] },
+    { name: 'load_skill', requires_confirmation: false, capabilities: [] },
+  ],
+};
+
+const SKILLS = ['web-enumeration', 'linux-privilege-escalation'];
+
 const STREAM_EVENTS = [
   { kind: 'tool_call', call_id: 'c1', name: 'terminal', args: { command: 'ls' } },
   {
@@ -50,6 +59,8 @@ function makeServer(captured: Captured): http.Server {
 
     if (method === 'GET' && path === '/health') return json(200, { status: 'ok' });
     if (method === 'GET' && path === '/model') return json(200, MODEL);
+    if (method === 'GET' && path === '/tools') return json(200, TOOLS);
+    if (method === 'GET' && path === '/skills') return json(200, SKILLS);
     if (method === 'POST' && path === '/conversation') {
       return json(200, { uuid: 'u-1', short_id: 1, messages: [] });
     }
@@ -147,6 +158,30 @@ test('getModel parses model metadata', async () => {
     assert.equal(model.max_context_length, 8192);
     assert.equal(model.provider, 'openai');
   });
+});
+
+test('getTools parses the tool list', async () => {
+  await withServer({}, async (baseUrl) => {
+    assert.deepEqual(await new ApiClient({ baseUrl }).getTools(), TOOLS);
+  });
+});
+
+test('getTools rejects a malformed response', async () => {
+  const fetchStub = async () => new Response(JSON.stringify({ tools: [{ name: 'terminal' }] }));
+  const client = new ApiClient({ baseUrl: 'http://stub', fetch: fetchStub });
+  await assert.rejects(() => client.getTools());
+});
+
+test('getSkills parses the bare skill list', async () => {
+  await withServer({}, async (baseUrl) => {
+    assert.deepEqual(await new ApiClient({ baseUrl }).getSkills(), SKILLS);
+  });
+});
+
+test('getSkills rejects a malformed response', async () => {
+  const fetchStub = async () => new Response(JSON.stringify({ skills: SKILLS }));
+  const client = new ApiClient({ baseUrl: 'http://stub', fetch: fetchStub });
+  await assert.rejects(() => client.getSkills());
 });
 
 test('createConversation returns the short_id', async () => {

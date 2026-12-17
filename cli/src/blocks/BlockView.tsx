@@ -9,6 +9,7 @@ import type { Block } from '../state/sessionReducer.js';
 import { TextBlock } from './TextBlock.js';
 import { ReasoningBlock } from './ReasoningBlock.js';
 import { ToolBlockView } from './ToolBlockView.js';
+import type { ToolInfo } from '../api/client.js';
 
 function UserBlockView({ content }: { content: string }) {
   return (
@@ -38,6 +39,34 @@ function ErrorBlockView({ message }: { message: string }) {
   return <Text color="red">✗ {message}</Text>;
 }
 
+function ToolListBlockView({ tools }: { tools: ToolInfo[] }) {
+  return (
+    <Box flexDirection="column">
+      <Text bold>Available tools ({tools.length})</Text>
+      {tools.map((tool) => (
+        <Text key={tool.name}>
+          {'  '}{tool.name}
+          {tool.requires_confirmation ? <Text dimColor> (requires confirmation)</Text> : null}
+        </Text>
+      ))}
+    </Box>
+  );
+}
+
+function SkillListBlockView({ skills }: { skills: string[] }) {
+  if (skills.length === 0) return <Text dimColor>No skills available</Text>;
+  return (
+    <Box flexDirection="column">
+      <Text bold>Available skills ({skills.length})</Text>
+      {skills.map((skill) => (
+        <Text key={skill}>
+          {'  '}{skill}
+        </Text>
+      ))}
+    </Box>
+  );
+}
+
 export const BlockView = React.memo(function BlockView({
   block,
   reasoningRevealed,
@@ -60,6 +89,10 @@ export const BlockView = React.memo(function BlockView({
       );
     case 'error':
       return <ErrorBlockView message={block.message} />;
+    case 'tool_list':
+      return <ToolListBlockView tools={block.tools} />;
+    case 'skill_list':
+      return <SkillListBlockView skills={block.skills} />;
     default: {
       const _never: never = block;
       return _never;

@@ -289,12 +289,3 @@ def get_inference_client(config: ModelConfig) -> InferenceClient:
     """Resolve (and cache) the `InferenceClient` for a `ModelConfig`."""
     return build_inference_client(config)
 
-
-def check_inference_client(client: InferenceClient) -> None:
-    """Startup sanity check, raise if err."""
-    query(
-        client=client,
-        messages=[{"role": "user", "content": "ping"}],
-        tools=None,
-        max_tokens=1
-    )

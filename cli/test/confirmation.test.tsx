@@ -54,12 +54,12 @@ test('confirmation form shows a queued-count hint when more are pending', () => 
 
 test('completion highlights the selected entry and lists descriptions', () => {
   const matches = buildRegistry().all();
-  const { lastFrame } = render(<Completion matches={matches} selectedIndex={1} />);
+  const { lastFrame } = render(<Completion matches={matches} selectedIndex={2} />);
   const f = lastFrame() ?? '';
   assert.match(f, /\/exit/);
   assert.match(f, /\/stop/);
   assert.match(f, /stop the running agent/);
-  // The selected row (index 1 -> stop) carries the highlight marker.
+  // The selected row (index 2 -> stop) carries the highlight marker.
   const stopLine = (f.split('\n').find((l) => l.includes('/stop')) ?? '');
   assert.match(stopLine, /▸/);
 });

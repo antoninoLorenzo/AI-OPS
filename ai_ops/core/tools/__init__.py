@@ -37,7 +37,7 @@ from ai_ops.core.tools.whiteboard import (
 )
 from ai_ops.core.tools.write_file import WriteFile, WriteFileInput, WriteFileOutput
 
-DEFAULT_TOOLS = [LoadSkill, ThinkTool, WhiteboardWrite, WriteFile, Terminal]
+DEFAULT_TOOLS = [Terminal, WriteFile, LoadSkill]
 
 
 @dataclass

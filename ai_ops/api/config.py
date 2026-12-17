@@ -1,12 +1,10 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from ai_ops.config import (
-    API_BASE_ENV_NAME,
-    API_KEY_ENV_NAME,
-)
+from ai_ops.config import AI_OPS_BASE_DIR, API_BASE_ENV_NAME, API_KEY_ENV_NAME
 from ai_ops.core.log import get_logger
 from ai_ops.core.storage import StorageStrategy
 
@@ -28,6 +26,8 @@ class APISettings(BaseSettings):
     llm_provider_base: str | None = Field(default=None, validation_alias=API_BASE_ENV_NAME)
     llm_provider_key: SecretStr | None = Field(default=None, validation_alias=API_KEY_ENV_NAME)
 
+    agent_config_path: Path = Field(default=AI_OPS_BASE_DIR / "agent_config.json")
+    
     # additional development flags
     debug: bool = Field(default=False)
 
@@ -37,7 +37,15 @@ class APISettings(BaseSettings):
         if isinstance(v, str):
             return [val.strip() for val in v.split(",")]
         return v
-    
+
+    def print_settings(self) -> str:
+        return (
+            f"debug             = {self.debug}\n"
+            f"allowed_hosts     = {self.allowed_hosts}\n"
+            f"model             = {self.model}\n"
+            f"api_base          = {self.llm_provider_base}\n"
+            f"agent_config_path = {self.agent_config_path!s}\n"
+        )
 
 @lru_cache
 def get_settings() -> APISettings:

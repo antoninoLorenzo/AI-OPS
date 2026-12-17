@@ -5,7 +5,10 @@ import { CommandRegistry, type CommandDefinition, type AppContext } from '../src
 import { buildRegistry } from '../src/commands/index.ts';
 import { exitCommand } from '../src/commands/exit.ts';
 import { stopCommand } from '../src/commands/stop.ts';
+import { toolsCommand } from '../src/commands/tools.ts';
+import { skillsCommand } from '../src/commands/skills.ts';
 import type { ApiClient } from '../src/api/client.ts';
+import type { Action } from '../src/state/sessionReducer.ts';
 
 function fakeCtx(opts: {
   client: Partial<ApiClient>;
@@ -25,14 +28,16 @@ test('registry get resolves a registered command and returns undefined otherwise
   const reg = buildRegistry();
   assert.equal(reg.get('exit')?.spec.name, 'exit');
   assert.equal(reg.get('stop')?.spec.name, 'stop');
+  assert.equal(reg.get('tools')?.spec.name, 'tools');
+  assert.equal(reg.get('skills')?.spec.name, 'skills');
   assert.equal(reg.get('nope'), undefined);
 });
 
 test('registry match returns prefix matches sorted', () => {
   const reg = buildRegistry();
   assert.deepEqual(reg.match('ex').map((d) => d.spec.name), ['exit']);
-  assert.deepEqual(reg.match('s').map((d) => d.spec.name), ['stop']);
-  assert.deepEqual(reg.match('').map((d) => d.spec.name), ['exit', 'stop']);
+  assert.deepEqual(reg.match('s').map((d) => d.spec.name), ['skills', 'stop']);
+  assert.deepEqual(reg.match('').map((d) => d.spec.name), ['exit', 'skills', 'stop', 'tools']);
   assert.deepEqual(reg.match('z').map((d) => d.spec.name), []);
 });
 
@@ -101,4 +106,61 @@ test('/stop calls stopAgent for the session', async () => {
     }),
   );
   assert.equal(stopped, 4);
+});
+
+test('/tools dispatches the fetched tool list', async () => {
+  const tools = [{ name: 'terminal', requires_confirmation: true, capabilities: [] }];
+  const actions: Action[] = [];
+  await toolsCommand.run(
+    [],
+    fakeCtx({
+      client: { getTools: async () => ({ tools }) },
+      dispatch: (action) => actions.push(action),
+    }),
+  );
+  assert.deepEqual(actions, [{ type: 'LIST_TOOLS', tools }]);
+});
+
+test('/tools reports a failed request instead of throwing', async () => {
+  const actions: Action[] = [];
+  await toolsCommand.run(
+    [],
+    fakeCtx({
+      client: {
+        getTools: async () => {
+          throw new Error('network');
+        },
+      },
+      dispatch: (action) => actions.push(action),
+    }),
+  );
+  assert.deepEqual(actions, [{ type: 'COMMAND_ERROR', message: '/tools: network' }]);
+});
+
+test('/skills dispatches the fetched skill list', async () => {
+  const actions: Action[] = [];
+  await skillsCommand.run(
+    [],
+    fakeCtx({
+      client: { getSkills: async () => ['web-enumeration'] },
+      dispatch: (action) => actions.push(action),
+    }),
+  );
+  assert.deepEqual(actions, [{ type: 'LIST_SKILLS', skills: ['web-enumeration'] }]);
+});
+
+test('/skills reports a failed request instead of throwing', async () => {
+  const actions: Action[] = [];
+  await skillsCommand.run(
+    [],
+    fakeCtx({
+      client: {
+        getSkills: async () => {
+          throw new Error('network');
+        },
+      },
+      dispatch: (action) => actions.push(action),
+    }),
+  );
+  assert.deepEqual(actions, [{ type: 'COMMAND_ERROR', message: '/skills: network' }]);
 });

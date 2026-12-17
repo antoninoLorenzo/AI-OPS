@@ -12,6 +12,7 @@ import {
   type Action,
 } from '../src/state/sessionReducer.ts';
 import type { AnyEvent } from '../src/api/events.ts';
+import { stripAnsi } from './helpers.ts';
 
 function build(...actions: Action[]): SessionState {
   return actions.reduce(sessionReducer, initialState());
@@ -65,6 +66,31 @@ test('transcript renders an empty conversation without crashing', () => {
 
 test('transcript renders a client error block', () => {
   assert.match(frame(build({ type: 'STREAM_ERROR', message: 'connection lost' })), /connection lost/);
+});
+
+test('transcript renders the tool list and marks tools requiring confirmation', () => {
+  const f = stripAnsi(frame(build({
+    type: 'LIST_TOOLS',
+    tools: [
+      { name: 'terminal', requires_confirmation: true, capabilities: [] },
+      { name: 'load_skill', requires_confirmation: false, capabilities: [] },
+    ],
+  })));
+  assert.match(f, /Available tools \(2\)/);
+  assert.match(f, /terminal \(requires confirmation\)/);
+  assert.match(f, /load_skill/);
+  assert.doesNotMatch(f, /load_skill \(requires confirmation\)/);
+});
+
+test('transcript renders the skill list', () => {
+  const f = stripAnsi(frame(build({ type: 'LIST_SKILLS', skills: ['web-enumeration', 'sqli'] })));
+  assert.match(f, /Available skills \(2\)/);
+  assert.match(f, /web-enumeration/);
+  assert.match(f, /sqli/);
+});
+
+test('transcript renders a message when no skills are available', () => {
+  assert.match(frame(build({ type: 'LIST_SKILLS', skills: [] })), /No skills available/);
 });
 
 // The split itself: a block still in the live region must keep rendering its

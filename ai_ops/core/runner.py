@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ai_ops.config import (
     BASE_AGENT_ID,
@@ -72,6 +72,7 @@ class AgentConfig:
 
 class AgentSpec(BaseModel):
     """User-facing configuration for an AI-OPS agent."""
+    model_config = ConfigDict(extra="forbid")
 
     tools: list[str] = Field(default=[tool.name for tool in DEFAULT_TOOLS])
 

@@ -1,7 +1,10 @@
 from ai_ops.core.context._checkpoint import CheckpointCompaction
 from ai_ops.core.context._reasoning import ReasoningCompaction
 from ai_ops.core.context._summary import SummarizationCompaction
-from ai_ops.core.context._terminal import TerminalOutputCompaction, TerminalOutputCompactionConfig
+from ai_ops.core.context._terminal import (
+    TerminalOutputCompaction,
+    TerminalOutputCompactionConfig,
+)
 from ai_ops.core.context.transform import (
     ContextTransform,
     ContextTransformSettings,

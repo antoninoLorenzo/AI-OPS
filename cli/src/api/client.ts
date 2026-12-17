@@ -16,6 +16,21 @@ export const ModelMetadataSchema = z.object({
 });
 export type ModelMetadata = z.infer<typeof ModelMetadataSchema>;
 
+export const ToolInfoSchema = z.object({
+  name: z.string(),
+  requires_confirmation: z.boolean(),
+  capabilities: z.string().array()
+});
+export type ToolInfo = z.infer<typeof ToolInfoSchema>;
+
+export const ToolListSchema = z.object({
+  tools: z.array(ToolInfoSchema) 
+});
+export type ToolList = z.infer<typeof ToolListSchema>;
+
+export const SkillListSchema = z.string().array();
+export type SkillList = z.infer<typeof SkillListSchema>;
+
 export const ConversationSchema = z.object({
   uuid: z.string(),
   short_id: z.number().int(),
@@ -109,6 +124,16 @@ export class ApiClient {
   // GET /model
   async getModel(): Promise<ModelMetadata> {
     return this.requestJson('/model', ModelMetadataSchema);
+  }
+
+  // GET /tools
+  async getTools(): Promise<ToolList> {
+    return this.requestJson('/tools', ToolListSchema);
+  }
+
+  // GET /skills
+  async getSkills(): Promise<SkillList> {
+    return this.requestJson('/skills', SkillListSchema);
   }
 
   // POST /conversation

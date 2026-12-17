@@ -42,4 +42,5 @@ RUN useradd --create-home --home-dir /home/aiops --shell /bin/bash aiops \
 ENV HOME=/home/aiops
 USER aiops
 
+ENV AI_OPS_HOST=0.0.0.0
 CMD ["python", "-m", "ai_ops.api.run"]
