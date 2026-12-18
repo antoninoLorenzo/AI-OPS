@@ -145,8 +145,8 @@ def validate_tool_call(
     available_tools: dict[str, Tool], 
     tool_call: ChatCompletionMessageToolCall
 ) -> tuple[Tool, BaseModel] | tuple[None, str]:
-    tool_name = tool_call.function.name
-    raw_args = tool_call.function.arguments
+    tool_name = tool_call["function"]["name"]
+    raw_args = tool_call["function"]["arguments"]
 
     tool = available_tools.get(tool_name)
     if tool is None:

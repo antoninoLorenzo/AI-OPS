@@ -878,6 +878,14 @@ def _mock_event_sequence(session_id):
                             "name": MockTool.name,
                             "arguments": MockIn(val=1).model_dump_json()
                         }
+                    },
+                    {
+                        "type": "function",
+                        "id": "2",
+                        "function": {
+                            "name": MockTool.name,
+                            "arguments": MockIn(val=2).model_dump_json()
+                        }
                     }
                 ]
             }
@@ -889,6 +897,14 @@ def _mock_event_sequence(session_id):
         ToolResultEvent(
             session_id=session_id, call_id="1", 
             name=MockTool.name, args=MockIn(val=1), result=MockOut(val=1) 
+        ),
+        ToolCallEvent(
+            session_id=session_id, call_id="2", 
+            name=MockTool.name, args=MockIn(val=2)
+        ),
+        ToolResultEvent(
+            session_id=session_id, call_id="2", 
+            name=MockTool.name, args=MockIn(val=2), result=MockOut(val=2) 
         )
     ]
 
@@ -918,7 +934,11 @@ async def test_runner_resume(monkeypatch, register_mock_tool):
         pass
 
     runner.stop()
-    expected = ['user_message', 'chat_completion', 'tool_call', 'tool_result']
+    expected = [
+        'user_message', 'chat_completion', 
+        'tool_call', 'tool_result', 
+        'tool_call', 'tool_result'
+    ]
     assert expected == [str(event.kind) for event in session.events], \
         "Not even close to something that works lol"
 
@@ -956,7 +976,11 @@ def test_runner_sync_resume(monkeypatch, register_mock_tool):
         pass
 
     runner.stop()
-    expected = ['user_message', 'chat_completion', 'tool_call', 'tool_result']
+    expected = [
+        'user_message', 'chat_completion', 
+        'tool_call', 'tool_result', 
+        'tool_call', 'tool_result'
+    ]
     assert expected == [str(event.kind) for event in session.events], \
         "Not even close to something that works lol"
 
@@ -967,4 +991,102 @@ def test_runner_sync_resume(monkeypatch, register_mock_tool):
     expected.extend(expected)
     assert expected == [str(event.kind) for event in session.events], \
         "runner stops immediately after a single event"
+
+
+# when stop is issued mid turn and the agent made tool calls the resulting 
+# session should (1) be in valid chat completion format (2) events should 
+# be consistent for resume
+async def test_runner_stop_valid_chat_completion(monkeypatch, register_mock_tool):
+    from ai_ops.core.conversation import is_valid_context
+    store = get_session_store(strategy=StorageStrategy.IN_MEMORY)
+    session = store.create_session()
+
+    monkeypatch.setattr(
+        target=ai_ops.core.runner,
+        name="agent_loop",
+        value=functools.partial(
+            mock_agent_loop,
+            mock_events=_mock_event_sequence(session.uuid)
+        )
+    )
+
+    user_message = UserMessageEvent(session_id=session.uuid, content="asd")
+
+    runner = AgentRunner(
+        session_id=session.uuid,
+        client=mock_inference_client,
+        config=AgentConfig(tools=[MockTool])
+    )
+
+    async for event in runner.arun(user_message):
+        if isinstance(event, ToolCallEvent):
+            runner.stop()
+    
+    expected_roles = [
+        'system', 'user', 'assistant', 'tool', 'tool'
+    ]
+    assert expected_roles == [msg.message['role'] for msg in session.messages], \
+        "missing messages after stop"
+
+    valid, err = is_valid_context(session.messages)
+    assert valid, err
+    
+    expected_events = [
+        'user_message', 'chat_completion', 
+        'tool_call', 'tool_error', 
+        'tool_call', 'tool_error', 'stop'
+    ]
+    assert expected_events == [str(event.kind) for event in session.events], \
+        "inconsistent events when stop is issued mid-turn"
+
+
+def test_runner_sync_stop_valid_chat_completion(monkeypatch, register_mock_tool):
+    from ai_ops.core.conversation import is_valid_context
+    store = get_session_store(strategy=StorageStrategy.IN_MEMORY)
+    session = store.create_session()
+
+    monkeypatch.setattr(
+        target=ai_ops.core.runner,
+        name="agent_loop_sync",
+        value=functools.partial(
+            mock_agent_loop_sync,
+            mock_events=_mock_event_sequence(session.uuid)
+        )
+    )
+
+    user_message = UserMessageEvent(session_id=session.uuid, content="asd")
+
+    runner = AgentRunner(
+        session_id=session.uuid,
+        client=mock_inference_client,
+        config=AgentConfig(tools=[MockTool])
+    )
+
+    for event in runner.run(user_message):
+        if isinstance(event, ToolCallEvent):
+            runner.stop()
+    
+    print(
+        "\n"+
+        'DEBUG'.center(100, '=') +
+        f"\n{[msg.message['role'] for msg in session.messages]}"
+    )
+
+    expected_roles = [
+        'system', 'user', 'assistant', 'tool', 'tool'
+    ]
+    assert expected_roles == [msg.message['role'] for msg in session.messages], \
+        "missing messages after stop"
+
+    valid, err = is_valid_context(session.messages)
+    assert valid, err
+    
+    expected_events = [
+        'user_message', 'chat_completion', 
+        'tool_call', 'tool_error', 
+        'tool_call', 'tool_error', 'stop'
+    ]
+    assert expected_events == [str(event.kind) for event in session.events], \
+        "inconsistent events when stop is issued mid-turn"
+
 

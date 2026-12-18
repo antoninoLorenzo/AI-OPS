@@ -28,6 +28,7 @@ from ai_ops.core.schema import (
     StopReason,
     ToolCallEvent,
     ToolConfirmationEvent,
+    ToolErrorFailure,
     ToolErrorEvent,
     ToolResultEvent,
     UserMessageEvent,
@@ -43,6 +44,7 @@ from ai_ops.core.tools import (
     ToolRegistry,
     WhiteboardWrite,
     replay_whiteboard,
+    validate_tool_call
 )
 from ai_ops.core.tools.terminal.policy import COMMAND_POLICY_REGISTRY
 
@@ -245,7 +247,9 @@ class AgentRunner:
         # to them.
         # https://joseferben.com/posts/openai-tool-calls-must-be-followed-by-tool-messages/
         self._pending_message: UserMessageEvent | None = None
-        self._pending_tool_calls = 0
+        # self._pending_tool_calls = 0
+        self._pending_tool_calls = []
+        self._started_calls = []
     
     @property
     def running(self):
@@ -287,17 +291,28 @@ class AgentRunner:
             mode=mode,
             max_iterations=max_iterations,
         )
+
         for event in event_stream:
             total_event_count += 1
             self._store.append_event(session_id=self.session_id, event=event)
             self._append_message(event)            
             
             yield event
+
+            if isinstance(event, ChatCompletionEvent):
+                self._pending_tool_calls = event.message.get("tool_calls") or []
+            elif isinstance(event, ToolCallEvent):
+                self._started_calls.append(event.call_id)
+            elif isinstance(event, (ToolResultEvent, ToolErrorEvent)):
+                self._pending_tool_calls = [raw for raw in self._pending_tool_calls if raw["id"] != event.call_id]
+                self._started_calls = [cid for cid in self._started_calls if cid != event.call_id]
+
             if self._user_stopped:
+                self._drain_stop() 
                 stop_event = StopEvent(session_id=self.session_id, issuer="user", reason=StopReason.USER_STOP)
-                yield stop_event
                 self._store.append_event(session_id=self.session_id, event=stop_event)
                 self._running = False
+                yield stop_event
                 break
         
         _logger.info(
@@ -362,28 +377,32 @@ class AgentRunner:
 
                 if isinstance(event, ChatCompletionEvent):
                     tool_calls = event.message.get("tool_calls") or []
-                    self._pending_tool_calls = len(tool_calls)
+                    self._pending_tool_calls = event.message.get("tool_calls") or []
                 elif isinstance(event, ToolCallEvent):
+                    self._started_calls.append(event.call_id)
                     if event.requires_confirmation:
                         self._blocked_calls.append(event.call_id)
                 elif isinstance(event, (ToolResultEvent, ToolErrorEvent)):
-                    self._pending_tool_calls -= 1
+                    self._pending_tool_calls = [raw for raw in self._pending_tool_calls if not raw["id"] == event.call_id]
+                    self._started_calls = [cid for cid in self._started_calls if cid != event.call_id]
                 elif isinstance(event, StopEvent):
                     if event.call_id is not None:
-                        self._pending_tool_calls -= 1
+                        self._pending_tool_calls = [raw for raw in self._pending_tool_calls if not raw["id"] == event.call_id]
                 
                 # stream back only when pending _blocked_calls is already populated
                 yield event
 
                 if self._user_stopped:
+                    self._drain_stop()
                     stop_event = StopEvent(session_id=self.session_id, issuer="user", reason=StopReason.USER_STOP)
-                    yield stop_event
                     self._store.append_event(session_id=self.session_id, event=stop_event)
+                    self._pending_message = None
                     self._running = False
-                    break
+                    yield stop_event
+                    return
 
                 # drain send message
-                if self._pending_tool_calls == 0 and self._pending_message is not None:
+                if len(self._pending_tool_calls) == 0 and self._pending_message is not None:
                     self._append_user_message(self._pending_message.content)
                     self._pending_message = None
                     # if we get a user message when the agent issued a stop event the 
@@ -420,6 +439,43 @@ class AgentRunner:
         Stop agent execution after the current event is completed (ex. tool execution).
         """
         self._user_stopped = True
+
+    def _drain_stop(self):
+        for tool_call_raw in self._pending_tool_calls:
+            tool, args = validate_tool_call(
+                available_tools=self.tools, 
+                tool_call=tool_call_raw
+            )
+            
+            if tool is None:
+                res = ToolErrorEvent(
+                    session_id=self.session_id,
+                    failure=ToolErrorFailure.VALIDATION_ERROR,
+                    call_id=tool_call_raw["id"],
+                    name=tool_call_raw["function"]["name"],
+                    error=args
+                )
+            else:
+                call = ToolCallEvent(
+                    session_id=self.session_id,
+                    call_id=tool_call_raw["id"],
+                    name=tool.name, args=args
+                )
+                res = ToolErrorEvent(
+                    session_id=self.session_id,
+                    failure=ToolErrorFailure.EXECUTION_ERROR,
+                    call_id=tool_call_raw["id"],
+                    name=tool.name,
+                    error="User stopped"
+                )
+            
+                if not call.call_id in self._started_calls:
+                    self._store.append_event(session_id=self.session_id, event=call)
+            self._store.append_event(session_id=self.session_id, event=res)
+            self._append_message(res)
+
+        self._pending_tool_calls = []
+        self._started_calls = []
 
     def confirm(self, confirmation: ToolConfirmationEvent):
         """
