@@ -28,8 +28,8 @@ from ai_ops.core.schema import (
     StopReason,
     ToolCallEvent,
     ToolConfirmationEvent,
-    ToolErrorFailure,
     ToolErrorEvent,
+    ToolErrorFailure,
     ToolResultEvent,
     UserMessageEvent,
 )
@@ -37,14 +37,16 @@ from ai_ops.core.storage import Session, get_session_store
 from ai_ops.core.tools import (
     DEFAULT_TOOLS,
     CommandAdmissionPolicy,
+    LoadSkill,
     Noop,
     StopTool,
     Tool,
     ToolContext,
     ToolRegistry,
     WhiteboardWrite,
+    get_skill_registry,
     replay_whiteboard,
-    validate_tool_call
+    validate_tool_call,
 )
 from ai_ops.core.tools.terminal.policy import COMMAND_POLICY_REGISTRY
 
@@ -203,6 +205,10 @@ class AgentRunner:
             command_policies=config.command_policies,
             extra=extra_tool_ctx
         )
+        
+        if LoadSkill in config.tools and len(get_skill_registry().get_available()) == 0:
+            config.tools = [tool for tool in config.tools if tool.name != LoadSkill.name]
+
         self.tools = {
             tool.name: spec.factory(ctx)
             for tool in config.tools
@@ -376,18 +382,16 @@ class AgentRunner:
                 self._append_message(event)
 
                 if isinstance(event, ChatCompletionEvent):
-                    tool_calls = event.message.get("tool_calls") or []
                     self._pending_tool_calls = event.message.get("tool_calls") or []
                 elif isinstance(event, ToolCallEvent):
                     self._started_calls.append(event.call_id)
                     if event.requires_confirmation:
                         self._blocked_calls.append(event.call_id)
                 elif isinstance(event, (ToolResultEvent, ToolErrorEvent)):
-                    self._pending_tool_calls = [raw for raw in self._pending_tool_calls if not raw["id"] == event.call_id]
+                    self._pending_tool_calls = [raw for raw in self._pending_tool_calls if raw["id"] != event.call_id]
                     self._started_calls = [cid for cid in self._started_calls if cid != event.call_id]
-                elif isinstance(event, StopEvent):
-                    if event.call_id is not None:
-                        self._pending_tool_calls = [raw for raw in self._pending_tool_calls if not raw["id"] == event.call_id]
+                elif isinstance(event, StopEvent) and event.call_id is not None:
+                    self._pending_tool_calls = [raw for raw in self._pending_tool_calls if raw["id"] != event.call_id]
                 
                 # stream back only when pending _blocked_calls is already populated
                 yield event

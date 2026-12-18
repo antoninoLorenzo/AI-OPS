@@ -29,7 +29,8 @@ from ai_ops.core.conversation import (
     get_token_count
 )
 from ai_ops.core.storage import StorageStrategy, get_session_store
-from ai_ops.core.tools import StopToolIn, StopTool
+from ai_ops.core.tools import LoadSkill, StopToolIn, StopTool
+from ai_ops.core.tools.load_skill.skill import Skill
 
 from test.core.utils import (
     DUMMY_SESSION_ID,
@@ -1088,5 +1089,45 @@ def test_runner_sync_stop_valid_chat_completion(monkeypatch, register_mock_tool)
     ]
     assert expected_events == [str(event.kind) for event in session.events], \
         "inconsistent events when stop is issued mid-turn"
+
+
+_LOAD_SKILL_DYNAMIC_TESTS = [
+    {
+        "name": "DropLoadSkillOnEmptySkillRegistry",
+        "available_skills": None,
+        "expected": False
+    },
+    {
+        "name": "LoadSkillKept",
+        "available_skills": {
+            "skill_a": Skill(name="skill_a", description="Agagagaga", content="Gagaga")
+        },
+        "expected": True
+    }
+]
+
+@pytest.mark.parametrize("test_case", _LOAD_SKILL_DYNAMIC_TESTS)
+def test_skill_tool_dynamic_inclusion(test_case, monkeypatch):
+    from test.core.mocks.skill_registry import MockSkillRegistry, get_mock_skill_registry
+
+    monkeypatch.setattr(
+        target=ai_ops.core.runner,
+        name="get_skill_registry",
+        value=functools.partial(
+            get_mock_skill_registry,
+            available_skills=test_case["available_skills"]
+        )
+    )
+
+    store = get_session_store(strategy=StorageStrategy.IN_MEMORY)
+    session = store.create_session()
+    
+    runner = AgentRunner(
+        session_id=session.uuid,
+        client=mock_inference_client,
+        config=AgentConfig(tools=[LoadSkill])
+    )
+
+    assert (LoadSkill.name in runner.tools) == test_case["expected"]
 
 
