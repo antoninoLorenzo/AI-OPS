@@ -8,6 +8,12 @@ class StartAgentRequest(BaseModel):
     mode: AgentMode
 
 
+class SessionIdentifier(BaseModel):
+    short_id: int
+    # user message substring or undefined
+    title: str
+    
+
 class ModelInfo(BaseModel):
     model_id: str
     provider: str

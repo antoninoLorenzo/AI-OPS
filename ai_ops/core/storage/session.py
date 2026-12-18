@@ -30,6 +30,10 @@ class StorageStrategy(StrEnum):
 
 class AbstractSessionStore(abc.ABC):
     @abc.abstractmethod
+    def get_sessions(self) -> dict[str, Session]:
+        raise NotImplementedError()
+
+    @abc.abstractmethod
     def create_session(self) -> Session:
         raise NotImplementedError()
 
@@ -161,6 +165,9 @@ class JSONLSessionStore(AbstractSessionStore):
 
         self.__index[short_id] = session_id
 
+    def get_sessions(self) -> dict[str, Session]:
+        return self.__sessions
+
     def create_session(self) -> Session:
         session_id = str(uuid.uuid4())
         short_id = self.__last_short_id + 1
@@ -234,6 +241,9 @@ class InMemorySessionStore(AbstractSessionStore):
         self.__sessions: dict[str, Session] = {}
         self.__short_id_idx: dict[int, str] = {} # short_id -> uuid
         self.__last_short_id = 0
+    
+    def get_sessions(self) -> dict[str, Session]:
+        return self.__sessions
 
     def create_session(self) -> Session:
         session_id = str(uuid.uuid4())
@@ -280,6 +290,9 @@ class SessionStore:
 
     def __init__(self, store_cls: type[AbstractSessionStore]):
         self._store = store_cls()
+
+    def get_sessions(self) -> dict[str, Session]:
+        return self._store.get_sessions()
 
     def create_session(self) -> Session:
         return self._store.create_session()

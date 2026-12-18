@@ -6,6 +6,9 @@ import { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
+import { FLAGS } from '../src/config.ts';
+import { stripAnsi } from './helpers.ts';
+
 const cliPath = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'cli.tsx');
 
 interface RunResult {
@@ -84,3 +87,62 @@ test('exits 1 with a usage error on an invalid --resume value', async () => {
   assert.equal(result.code, 1);
   assert.match(result.stderr, /[Ii]nvalid configuration/);
 });
+
+test('--list-sessions prints the sessions and exits 0 without creating one', async () => {
+  const requests: string[] = [];
+  await withServer(
+    (req, res) => {
+      requests.push(`${req.method} ${req.url}`);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      const body =
+        req.url === '/sessions'
+          ? [{ short_id: 1, title: 'scan\nthe h...' }, { short_id: 12, title: 'undefined' }]
+          : { status: 'ok' };
+      res.end(JSON.stringify(body));
+    },
+    async (baseUrl) => {
+      const result = await runCli(['--base-url', baseUrl, '--list-sessions']);
+      assert.equal(result.code, 0, result.stderr);
+      assert.equal(stripAnsi(result.stdout), '#1   scan the h...\n#12  undefined\n');
+      assert.deepEqual(requests, ['GET /health', 'GET /sessions']);
+    },
+  );
+});
+
+test('--list-sessions reports when there are no sessions', async () => {
+  await withServer(
+    (req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(req.url === '/sessions' ? [] : { status: 'ok' }));
+    },
+    async (baseUrl) => {
+      const result = await runCli(['--base-url', baseUrl, '--list-sessions']);
+      assert.equal(result.code, 0, result.stderr);
+      assert.match(result.stdout, /No sessions found/);
+    },
+  );
+});
+
+test('--list-sessions exits 1 when the request fails', async () => {
+  await withServer(
+    (req, res) => {
+      res.writeHead(req.url === '/health' ? 200 : 500, { 'Content-Type': 'application/json' });
+      res.end('{}');
+    },
+    async (baseUrl) => {
+      const result = await runCli(['--base-url', baseUrl, '--list-sessions']);
+      assert.equal(result.code, 1);
+      assert.match(result.stderr, /Failed to list sessions/);
+    },
+  );
+});
+
+for (const flag of ['--help', '-h']) {
+  test(`${flag} prints every flag and exits 0 without a valid configuration`, async () => {
+    const result = await runCli([flag, '--base-url', 'not-a-url']);
+    assert.equal(result.code, 0, result.stderr);
+    for (const name of Object.keys(FLAGS)) {
+      assert.ok(result.stdout.includes(`--${name}`), `missing --${name}`);
+    }
+  });
+}

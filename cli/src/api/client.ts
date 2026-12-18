@@ -7,8 +7,16 @@ import { streamResponseLines } from './stream.js';
 
 export const API_KEY_HEADER = 'X-AI-OPS-ApiKey';
 
-// Mirrors the backend `ModelInfo` (`ai_ops/api/model.py`): provider, model id,
-// and context window. Capability flags are not returned by `/model`.
+// schemas mirror backend models defined in `ai_ops/api/model.py`
+export const SessionIdentifierSchema = z.object({
+  short_id: z.number().int(),
+  title: z.string()
+});
+export type SessionIdentifier = z.infer<typeof SessionIdentifierSchema>;
+export const SessionIdentifierListSchema = z.array(SessionIdentifierSchema);
+export type SessionIdentifierList = z.infer<typeof SessionIdentifierListSchema>;
+
+
 export const ModelMetadataSchema = z.object({
   provider: z.string(),
   model_id: z.string(),
@@ -119,6 +127,11 @@ export class ApiClient {
     if (!response.ok) {
       throw new ApiError('Health check failed', response.status);
     }
+  }
+
+  // GET /sessions
+  async getSessions(): Promise<SessionIdentifierList> {
+    return this.requestJson('/sessions', SessionIdentifierListSchema);
   }
 
   // GET /model

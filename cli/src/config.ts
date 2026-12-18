@@ -12,6 +12,7 @@ export const AppConfigSchema = z.object({
   apiKey: z.string().optional(),
   mode: z.enum(['supervised', 'unsupervised']).default('supervised'),
   resume: z.coerce.number().int().optional(),
+  listSessions: z.boolean().optional(),
 });
 
 export type AppConfig = z.infer<typeof AppConfigSchema>;
@@ -23,6 +24,9 @@ export type ConfigSource = {
   apiKey?: string;
   mode?: string;
   resume?: string | number;
+  listSessions?: boolean;
+  // Handled before the config is resolved, so it is not part of AppConfig.
+  help?: boolean;
 };
 
 export const DEFAULT_CONFIG_PATH = join(homedir(), '.config', 'ai_ops', 'cli.json');
@@ -36,6 +40,17 @@ export class ConfigError extends Error {
   }
 }
 
+// Every command-line flag: `type` and `short` are read by parseArgs, `value` and
+// `description` by `--help`. Single source, so the two cannot drift apart.
+export const FLAGS = {
+  'base-url': { type: 'string', value: '<url>', description: 'Base URL of the AI-OPS API (required here or in the config file)' },
+  'api-key': { type: 'string', value: '<key>', description: 'API key, if the server requires one' },
+  mode: { type: 'string', value: '<mode>', description: 'supervised (default) or unsupervised' },
+  resume: { type: 'string', value: '<short_id>', description: 'Resume an existing conversation' },
+  'list-sessions': { type: 'boolean', description: 'Print the existing sessions and exit' },
+  help: { type: 'boolean', short: 'h', description: 'Print this help and exit' },
+} as const;
+
 // Isolated so the parsing library can be swapped without touching the schema,
 // the merge logic, or any consumer of AppConfig.
 export function parseFlags(argv: string[]): ConfigSource {
@@ -47,12 +62,7 @@ export function parseFlags(argv: string[]): ConfigSource {
   try {
     ({ values } = parseArgs({
       args: argv,
-      options: {
-        'base-url': { type: 'string' },
-        'api-key': { type: 'string' },
-        mode: { type: 'string' },
-        resume: { type: 'string' },
-      },
+      options: FLAGS,
       strict: true,
       allowPositionals: true,
     }));
@@ -65,6 +75,8 @@ export function parseFlags(argv: string[]): ConfigSource {
   if (typeof values['api-key'] === 'string') source.apiKey = values['api-key'];
   if (typeof values.mode === 'string') source.mode = values.mode;
   if (typeof values.resume === 'string') source.resume = values.resume;
+  if (typeof values['list-sessions'] === 'boolean') source.listSessions = true;
+  if (values.help === true) source.help = true;
   return source;
 }
 

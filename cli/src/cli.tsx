@@ -3,16 +3,27 @@
 // then render the app. Any startup-fatal condition (malformed config,
 // unreachable API, missing resumed conversation) prints a message and exits 1.
 import React from 'react';
-import { render } from 'ink';
-import { loadConfig, ConfigError } from './config.js';
-import { runStartup, StartupError } from './startup.js';
+import { render, renderToString } from 'ink';
+import { loadConfig, parseFlags, ConfigError } from './config.js';
+import { fetchSessions, runStartup, StartupError } from './startup.js';
 import { App } from './components/App.js';
+import { Help } from './components/Help.js';
+import { SessionList } from './components/SessionList.js';
 
-// TODO: add `--help`
+// Prints a component once, without starting the interactive app.
+function printOnce(node: React.ReactElement): void {
+  console.log(renderToString(node, { columns: process.stdout.columns ?? 80 }));
+}
+
 async function main(): Promise<void> {
   // Configuration: CLI flags over the optional ~/.config/ai_ops/cli.json file.
   let config;
   try {
+    // Before loadConfig: help must work with a missing or invalid config.
+    if (parseFlags(process.argv.slice(2)).help) {
+      printOnce(<Help />);
+      return;
+    }
     config = loadConfig();
   } catch (err) {
     if (err instanceof ConfigError) {
@@ -25,6 +36,10 @@ async function main(): Promise<void> {
   // Startup: reachability, conversation, model metadata.
   let startup;
   try {
+    if (config.listSessions) {
+      printOnce(<SessionList sessions={await fetchSessions(config)} />);
+      return;
+    }
     startup = await runStartup(config);
   } catch (err) {
     if (err instanceof StartupError) {

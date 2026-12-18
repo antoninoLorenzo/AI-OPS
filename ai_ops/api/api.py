@@ -10,7 +10,13 @@ from fastapi.responses import StreamingResponse
 # from ai_ops.api
 from ai_ops.api.auth import handle_api_key
 from ai_ops.api.config import get_settings
-from ai_ops.api.model import ModelInfo, StartAgentRequest, ToolInfo, ToolList
+from ai_ops.api.model import (
+    ModelInfo,
+    SessionIdentifier,
+    StartAgentRequest,
+    ToolInfo,
+    ToolList,
+)
 from ai_ops.api.profile import register_profile
 from ai_ops.api.startup import check_inference_client, load_agent_config
 from ai_ops.core.llm import (
@@ -100,6 +106,28 @@ async def health():
 
 
 # --- info
+
+@app.get("/sessions")
+async def list_sessions(
+    store: Annotated[SessionStore, Depends(get_store)]
+) -> list[SessionIdentifier]:
+    session_map = store.get_sessions()
+    
+    sessions = []
+    for session in session_map.values():
+        title = 'undefined'
+        for event in session.events:
+            if isinstance(event, UserMessageEvent):
+                title = event.content[:30]
+                title += "..." if len(event.content) > 30 else ""
+                break
+
+        sessions.append(
+            SessionIdentifier(short_id=session.short_id, title=title)
+        )
+
+    return sessions
+
 
 @app.get("/model")
 async def get_model(
