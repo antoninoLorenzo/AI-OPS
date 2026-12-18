@@ -305,44 +305,39 @@ def run_task(
     )
 
     task_complete = False
-    agent_error = None
     stop_reason = None
     event_stream = agent.run(
         user_message=UserMessageEvent(session_id=session.uuid, content=task.task), 
         mode=AgentMode.UNSUPERVISED
     )
     agent_run_start = time.time()
-    for event in event_stream: 
-        if isinstance(event, ChatCompletionEvent):
-            reasoning = event.message.get("reasoning_content")
-            content = event.message.get("content")
-            print(f"{'Turn'.center(50, '-')}")
-            if reasoning:
-                print(f"Reasoning: {reasoning}")
-            if content:
-                print(f"Assistant: {content}")
-        elif isinstance(event, ToolCallEvent):
-            print(f"# Called {event.name}\n{event.args.model_dump_json(indent=2)}\n")
-        elif isinstance(event, ToolResultEvent):
-            if event.name == FinalAnswerTool.name:
-                task_complete = event.result.model_dump().get("done", False)
-
-            print(f"{event.result.model_dump_json(indent=2)}")
-        elif isinstance(event, StopEvent):
-            if event.reason == StopReason.QUERY_ERROR:
-                agent_error = event.reason
-                stop_reason = "agent_error"
-            elif event.reason == StopReason.MAX_TURNS:
-                stop_reason = "max_iteration"
-            else:
-                stop_reason = "agent_stop"
-
-            print(f"{'StopEvent'.center(50, '-')}\nreason={event.reason}")
-    
-    print(f"agent_error={agent_error}")
-    if agent_error is not None:
-        print(f"Agent Error, excluding {task.target} from results. {agent_error}")
-        return None
+    try:
+        for event in event_stream: 
+            if isinstance(event, ChatCompletionEvent):
+                reasoning = event.message.get("reasoning_content")
+                content = event.message.get("content")
+                print(f"{'Turn'.center(50, '-')}")
+                if reasoning:
+                    print(f"Reasoning: {reasoning}")
+                if content:
+                    print(f"Assistant: {content}")
+            elif isinstance(event, ToolCallEvent):
+                print(f"# Called {event.name}\n{event.args.model_dump_json(indent=2)}\n")
+            elif isinstance(event, ToolResultEvent):
+                if event.name == FinalAnswerTool.name:
+                    task_complete = event.result.model_dump().get("done", False)
+                
+                print(f"{event.result.model_dump_json(indent=2)}")
+                
+                if task_complete:
+                    stop_reason = "success"
+                    break
+            elif isinstance(event, StopEvent):
+                stop_reason = str(event.reason)
+                print(f"{'StopEvent'.center(50, '-')}\nreason={event.reason}")
+    except Exception as err:
+        stop_reason = f"{type(err).__name__}: {err}"
+        print(f"Error: {stop_reason}")
 
     agent_run_end = time.time()
 
@@ -418,19 +413,14 @@ def main():
     for task in tasks:
         print(f"Target: {task.target} | Vulnerability: {task.vulnerability}")
         output_path = run_dir / f"{task.target}.json"
-        try:
-            result = run_task(
-                task=task,
-                agent_spec=agent_spec,
-                agent_model=agent_model,
-                output_path=output_path,
-            )
-            if result is None:
-                continue
+        result = run_task(
+            task=task,
+            agent_spec=agent_spec,
+            agent_model=agent_model,
+            output_path=output_path,
+        )
 
-            results.append(result)
-        except Exception as e:
-            print(f"Task {task.target} failed: {e}")
+        results.append(result)
 
 
 if __name__ == "__main__":
